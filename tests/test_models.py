@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 import torch
 
+from medgen.evaluate import negative_elbo, unexplained_variance
 from medgen.models import VAE, ConditionalDCGAN, reconstruction_loss
 from medgen.store import build_model
 
@@ -45,6 +46,10 @@ def test_vae_kl_matches_closed_form():
     vae(x)
     expected = 0.5 * np.sum(mean**2 + np.exp(log_var) - log_var - 1)
     assert float(vae.kl_tracker.result()) == pytest.approx(expected, rel=1e-5)
+    # The anomaly score must add the same KL.
+    rebuilt = vae.decode(vae.encode(x))
+    error = keras.ops.convert_to_numpy(reconstruction_loss(x, rebuilt))
+    np.testing.assert_allclose(negative_elbo(vae, x), error + expected, rtol=1e-4)
 
 
 def test_gan_step_updates_both_networks_and_the_average(blood):
@@ -77,3 +82,11 @@ def test_random_flips_only_mirror_images():
     matches = torch.stack([(flipped == o).flatten(1).all(1) for o in options])
     assert matches.any(0).all()
     assert matches.any(1).sum() > 1
+
+
+def test_unexplained_variance_ignores_contrast():
+    rng = np.random.default_rng(0)
+    images, rebuilt = rng.random((2, 5, 28, 28, 1))
+    score = unexplained_variance(rebuilt, images)
+    np.testing.assert_allclose(score, unexplained_variance(rebuilt / 4, images / 4), rtol=1e-3)
+    np.testing.assert_allclose(unexplained_variance(images, images), 0)

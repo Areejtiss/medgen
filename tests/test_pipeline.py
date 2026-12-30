@@ -1,8 +1,9 @@
-"""Runs train -> save -> load on toy data."""
+"""Runs train -> save -> load -> evaluate on toy data."""
 
 import numpy as np
 import pytest
 
+from medgen.evaluate import evaluate_xray
 from medgen.store import load_model, load_record
 from medgen.train import RUNS, train
 
@@ -38,3 +39,8 @@ def test_history_is_recorded(trained):
 def test_missing_model_says_how_to_train(tmp_path):
     with pytest.raises(FileNotFoundError, match="medgen train blood-vae"):
         load_model("blood-vae", tmp_path)
+
+
+def test_evaluate(trained, xray):
+    # Trained on horizontal bars only, the autoencoder must find vertical ones strange.
+    assert evaluate_xray(xray, trained)["methods"]["ae"]["auroc"] > 0.9
