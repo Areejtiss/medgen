@@ -1,0 +1,40 @@
+"""Runs train -> save -> load on toy data."""
+
+import numpy as np
+import pytest
+
+from medgen.store import load_model, load_record
+from medgen.train import RUNS, train
+
+
+@pytest.fixture(scope="module")
+def trained(xray, blood, tmp_path_factory):
+    root = tmp_path_factory.mktemp("models")
+    for name, run in RUNS.items():
+        data = xray if run.dataset == "xray" else blood
+        epochs = 40 if name == "xray-ae" else 2
+        train(name, data, root, epochs=epochs, batch_size=32, verbose=0)
+    return root
+
+
+def test_reload_gives_identical_outputs(xray, tmp_path):
+    model = train("xray-ae", xray, tmp_path, epochs=1, verbose=0)
+    x = xray.test.images
+    np.testing.assert_allclose(
+        model.encode(x), load_model("xray-ae", tmp_path).encode(x), rtol=1e-4, atol=1e-5
+    )
+
+
+def test_xray_models_never_see_sick_images(trained, xray):
+    for name in ("xray-ae", "xray-vae"):
+        assert load_record(name, trained)["config"]["train_images"] == len(xray.train.only(0))
+
+
+def test_history_is_recorded(trained):
+    assert len(load_record("blood-gan", trained)["history"]["val_frechet"]) == 2
+    assert {"val_reconstruction", "val_kl"} <= load_record("blood-vae", trained)["history"].keys()
+
+
+def test_missing_model_says_how_to_train(tmp_path):
+    with pytest.raises(FileNotFoundError, match="medgen train blood-vae"):
+        load_model("blood-vae", tmp_path)
