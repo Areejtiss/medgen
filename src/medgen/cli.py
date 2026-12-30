@@ -1,9 +1,12 @@
-"""Train and evaluate generative models of medical images."""
+"""Train, evaluate and sample generative models of medical images."""
 
 from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+
+import numpy as np
 
 from .data import SOURCES, download, load
 from .train import RUNS, train
@@ -24,7 +27,31 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--batch-size", type=int)
     command = commands.add_parser("evaluate", parents=[shared], help="score on the test splits")
     command.add_argument("--out", default="results/metrics.json")
+    command = commands.add_parser("figures", parents=[shared], help="draw the README figures")
+    command.add_argument("--metrics", default="results/metrics.json")
+    command.add_argument("--out", default="results/figures")
+    command = commands.add_parser("sample", parents=[shared], help="generate blood cells")
+    command.add_argument("cell", choices=SOURCES["blood"].classes)
+    command.add_argument("-n", type=int, default=16)
+    command.add_argument("--out", help="output PNG (default: <cell>.png)")
     return parser
+
+
+def _sample(args) -> None:
+    from PIL import Image
+
+    from .figures import tile
+    from .store import load_model
+
+    if args.n < 1:
+        raise SystemExit("-n must be at least 1")
+    gan = load_model("blood-gan", args.models)
+    noise = np.random.default_rng(args.seed).standard_normal((args.n, gan.noise_dim))
+    images = gan.generate(np.full(args.n, SOURCES["blood"].classes.index(args.cell)), noise)
+    sheet = Image.fromarray(tile(images, columns=min(args.n, 8)))
+    path = Path(args.out or f"{args.cell.replace(' ', '_')}.png")
+    sheet.resize((sheet.width * 4, sheet.height * 4), Image.NEAREST).save(path)
+    print(f"wrote {path}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -46,6 +73,15 @@ def main(argv: list[str] | None = None) -> None:
         }
         write_metrics(metrics, args.out)
         print(json.dumps(metrics, indent=2))
+    elif args.command == "figures":
+        from .figures import make_all
+
+        metrics = json.loads(Path(args.metrics).read_text(encoding="utf-8"))
+        xray, blood = load("xray", args.data), load("blood", args.data)
+        make_all(xray, blood, metrics, args.models, args.out, args.seed)
+        print(f"wrote figures to {args.out}")
+    else:
+        _sample(args)
 
 
 if __name__ == "__main__":
