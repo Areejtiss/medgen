@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from medgen.evaluate import evaluate_xray
+from medgen.evaluate import evaluate_blood, evaluate_xray
 from medgen.store import load_model, load_record
 from medgen.train import RUNS, train
 
@@ -41,6 +41,11 @@ def test_missing_model_says_how_to_train(tmp_path):
         load_model("blood-vae", tmp_path)
 
 
-def test_evaluate(trained, xray):
+def test_evaluate(trained, xray, blood):
     # Trained on horizontal bars only, the autoencoder must find vertical ones strange.
     assert evaluate_xray(xray, trained)["methods"]["ae"]["auroc"] > 0.9
+
+    metrics = evaluate_blood(blood, trained)
+    samples = metrics["samples"]
+    assert samples["real_train_images"]["frechet"] < samples["gan"]["frechet"]
+    assert metrics["label_agreement_knn"]["real_test_images"]["overall"] == 1.0

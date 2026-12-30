@@ -13,6 +13,11 @@ from .metrics import (
     PCA,
     auroc,
     bootstrap_auroc,
+    class_variety,
+    frechet_distance,
+    knn_predict,
+    precision_recall,
+    sharpness,
 )
 from .models import PIXEL_STD
 from .store import load_model
@@ -79,6 +84,62 @@ def evaluate_xray(data: Dataset, models: Path | str = "models") -> dict:
     return {
         "test_images": {"normal": int((~sick).sum()), "pneumonia": int(sick.sum())},
         "methods": methods,
+    }
+
+
+def evaluate_blood(data: Dataset, models: Path | str = "models", seed: int = 0) -> dict:
+    rng = np.random.default_rng(seed)
+    ae, vae, gan = (load_model(f"blood-{kind}", models) for kind in ("ae", "vae", "gan"))
+    train, test = data.train, data.test
+    n = len(test)
+    pca = PCA(train.images)
+    train_features, real = pca.transform(train.images), pca.transform(test.images)
+    real_sharpness = sharpness(test.images)
+
+    def quality(images):
+        fake = pca.transform(images)
+        precision, recall = precision_recall(real, fake)
+        return {
+            "frechet": round(frechet_distance(real, fake), 2),
+            "precision": round(precision, 3),
+            "recall": round(recall, 3),
+            "sharpness_vs_real": round(sharpness(images) / real_sharpness, 3),
+        }
+
+    # An autoencoder has no prior; a Gaussian fitted to its training codes is the simplest
+    # fair way to sample from it.
+    codes = ae.encode(train.images)
+    fitted = rng.multivariate_normal(codes.mean(0), np.cov(codes, rowvar=False), size=n)
+    prior = rng.standard_normal((n, vae.latent_dim))
+    gan_images = gan.generate(test.labels, rng.standard_normal((n, gan.noise_dim)))
+    reference = train.images[rng.choice(len(train), min(n, len(train)), replace=False)]
+
+    def agreement(features):
+        hits = knn_predict(train_features, train.labels, features) == test.labels
+        by_class = {
+            c: round(float(hits[test.labels == i].mean()), 3) for i, c in enumerate(data.classes)
+        }
+        return {"overall": round(float(hits.mean()), 3), "per_class": by_class}
+
+    gan_features = pca.transform(gan_images)
+    variety = class_variety(real, test.labels, gan_features, test.labels)
+    return {
+        "test_images": n,
+        "samples": {
+            "real_train_images": quality(reference),
+            "gan": quality(gan_images),
+            "vae_prior": quality(vae.decode(prior)),
+            "ae_fitted_gaussian": quality(ae.decode(fitted)),
+        },
+        # Is the nearest real training cell of the requested type? Real test cells set the
+        # ceiling, because nearest neighbours are far from perfect on them too.
+        "label_agreement_knn": {
+            "real_test_images": agreement(real),
+            "gan": agreement(gan_features),
+        },
+        "gan_class_variety": {
+            c: round(float(v), 3) for c, v in zip(data.classes, variety, strict=True)
+        },
     }
 
 

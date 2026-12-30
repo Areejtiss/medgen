@@ -1,8 +1,9 @@
-"""Train generative models of medical images."""
+"""Train and evaluate generative models of medical images."""
 
 from __future__ import annotations
 
 import argparse
+import json
 
 from .data import SOURCES, download, load
 from .train import RUNS, train
@@ -21,6 +22,8 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("model", choices=[*RUNS, "all"])
     command.add_argument("--epochs", type=int)
     command.add_argument("--batch-size", type=int)
+    command = commands.add_parser("evaluate", parents=[shared], help="score on the test splits")
+    command.add_argument("--out", default="results/metrics.json")
     return parser
 
 
@@ -34,6 +37,15 @@ def main(argv: list[str] | None = None) -> None:
             print(f"--- {name}", flush=True)
             data = load(RUNS[name].dataset, args.data)
             train(name, data, args.models, args.epochs, args.batch_size, args.seed)
+    elif args.command == "evaluate":
+        from .evaluate import evaluate_blood, evaluate_xray, write_metrics
+
+        metrics = {
+            "xray": evaluate_xray(load("xray", args.data), args.models),
+            "blood": evaluate_blood(load("blood", args.data), args.models, args.seed),
+        }
+        write_metrics(metrics, args.out)
+        print(json.dumps(metrics, indent=2))
 
 
 if __name__ == "__main__":
