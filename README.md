@@ -33,7 +33,37 @@ The corrected score was chosen on validation images, including sick ones, after 
 
 ## Blood cells with a conditional DCGAN
 
-The first version suffered from mode collapse: for four of the eight cell types it drew almost the same image every time. The current version adds a mode-seeking loss and is being retrained; its weights and scores will be added here.
+![Real and generated blood cells](results/figures/blood_gan.png)
+
+Scores on the 3,421 test cells:
+
+| Samples | Fréchet distance ↓ | Precision ↑ | Recall ↑ | Sharpness (real = 1) |
+| --- | --- | --- | --- | --- |
+| Real training cells (reference) | 0.20 | 0.79 | 0.81 | 0.99 |
+| **Conditional DCGAN** | 3.29 | 0.56 | 0.51 | **0.81** |
+| VAE, z ~ N(0, I) | 9.79 | 0.63 | 0.20 | 0.23 |
+| Autoencoder, Gaussian fitted to its codes | **0.90** | 0.49 | **0.63** | 0.30 |
+
+No model wins everywhere. The GAN is the only one with sharp images and the only one that takes a cell type as input. The autoencoder's low Fréchet distance is partly an artefact: the metric lives in a PCA space that barely sees blur, which is why sharpness is listed beside it.
+
+**Does the GAN draw the requested type?** The nearest real training cells agree with the requested label for 57% of generated cells, against 75% for real test cells (chance is about 12%). Platelets are the easiest (100%), immature granulocytes the hardest (36%).
+
+### Fixing mode collapse
+
+The first GAN drew almost the same image every time for four of the eight cell types, and its Fréchet distance barely showed it. Two changes followed: a per-class variety metric that exposes the problem, and a mode-seeking loss (Mao et al., 2019) that rewards different images for different noise.
+
+| Test set | Fréchet ↓ | Recall ↑ | Precision ↑ | Label agreement ↑ |
+| --- | --- | --- | --- | --- |
+| Without mode-seeking loss | 5.76 | 0.16 | **0.85** | **0.68** |
+| With mode-seeking loss | **3.29** | **0.51** | 0.56 | 0.57 |
+
+Every class now has 0.88 to 1.14 times the variety of real cells. The price is lower precision and label agreement: some samples have bluish patches or a missing cell.
+
+![GAN samples during training](results/figures/gan_training.gif)
+
+![Training curves](results/figures/training_curves.png)
+
+All numbers are in [`results/metrics.json`](results/metrics.json).
 
 ## Quick start
 
@@ -43,11 +73,12 @@ cd medgen
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev,app]"
 
+# The trained weights are included, so the demo and `sample` work right away.
 medgen download                       # 40 MB
 medgen train all                      # or one of: xray-ae xray-vae blood-ae blood-vae blood-gan
 medgen evaluate                       # writes results/metrics.json
 medgen figures                        # writes results/figures/
-medgen sample neutrophil -n 16        # needs the trained GAN
+medgen sample neutrophil -n 16        # draws 16 neutrophils
 streamlit run app/streamlit_app.py    # demo
 pytest
 ```
