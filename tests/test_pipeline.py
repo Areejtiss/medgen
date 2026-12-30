@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from medgen import cli
+from medgen.data import SOURCES, Split
 from medgen.evaluate import evaluate_blood, evaluate_xray
 from medgen.figures import make_all
 from medgen.store import load_model, load_record
@@ -66,3 +67,26 @@ def test_cli_sample(trained, tmp_path):
 def test_missing_model_says_how_to_train(tmp_path):
     with pytest.raises(FileNotFoundError, match="medgen train blood-vae"):
         load_model("blood-vae", tmp_path)
+
+
+def test_app(trained, xray, tmp_path, monkeypatch):
+    testing = pytest.importorskip("streamlit.testing.v1")
+    monkeypatch.setenv("MEDGEN_MODELS", str(trained))
+    monkeypatch.setenv("MEDGEN_DATA", str(tmp_path))
+
+    def arrays(part: str, split: Split) -> dict:
+        images = (split.images[..., 0] * 255).astype("uint8")
+        return {f"{part}_images": images, f"{part}_labels": split.labels[:, None]}
+
+    np.savez(
+        tmp_path / SOURCES["xray"].file,
+        **arrays("train", xray.train),
+        **arrays("val", xray.val),
+        **arrays("test", xray.test),
+    )
+    app = testing.AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+    assert not app.exception
+    for view in ("Morph cells", "Check an X-ray"):
+        app.get_by_key("view").set_value(view).run()
+        assert not app.exception
+    assert "Anomaly score" in app.markdown[0].value
