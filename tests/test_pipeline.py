@@ -1,9 +1,11 @@
-"""Runs train -> save -> load -> evaluate on toy data."""
+"""Runs train -> save -> load -> evaluate -> draw on toy data."""
 
 import numpy as np
 import pytest
 
+from medgen import cli
 from medgen.evaluate import evaluate_blood, evaluate_xray
+from medgen.figures import make_all
 from medgen.store import load_model, load_record
 from medgen.train import RUNS, train
 
@@ -36,16 +38,31 @@ def test_history_is_recorded(trained):
     assert {"val_reconstruction", "val_kl"} <= load_record("blood-vae", trained)["history"].keys()
 
 
+def test_evaluate_and_figures(trained, xray, blood, tmp_path):
+    metrics = {"xray": evaluate_xray(xray, trained), "blood": evaluate_blood(blood, trained)}
+    # Trained on horizontal bars only, the autoencoder must find vertical ones strange.
+    assert metrics["xray"]["methods"]["ae"]["auroc"] > 0.9
+    samples = metrics["blood"]["samples"]
+    assert samples["real_train_images"]["frechet"] < samples["gan"]["frechet"]
+    assert metrics["blood"]["label_agreement_knn"]["real_test_images"]["overall"] == 1.0
+
+    make_all(xray, blood, metrics, trained, tmp_path)
+    assert {p.name for p in tmp_path.iterdir()} == {
+        "xray_errors.png",
+        "xray_auroc.png",
+        "blood_gan.png",
+        "blood_vae.png",
+        "training_curves.png",
+        "gan_training.gif",
+    }
+
+
+def test_cli_sample(trained, tmp_path):
+    out = tmp_path / "sheet.png"
+    cli.main(["sample", "basophil", "-n", "5", "--models", str(trained), "--out", str(out)])
+    assert out.stat().st_size > 0
+
+
 def test_missing_model_says_how_to_train(tmp_path):
     with pytest.raises(FileNotFoundError, match="medgen train blood-vae"):
         load_model("blood-vae", tmp_path)
-
-
-def test_evaluate(trained, xray, blood):
-    # Trained on horizontal bars only, the autoencoder must find vertical ones strange.
-    assert evaluate_xray(xray, trained)["methods"]["ae"]["auroc"] > 0.9
-
-    metrics = evaluate_blood(blood, trained)
-    samples = metrics["samples"]
-    assert samples["real_train_images"]["frechet"] < samples["gan"]["frechet"]
-    assert metrics["label_agreement_knn"]["real_test_images"]["overall"] == 1.0
