@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medgen"
+version = "0.1.0"
+description = "Generative deep learning on medical images: anomaly detection with an autoencoder and a VAE, synthetic blood cells with a conditional DCGAN"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "Areej Tiss" }]
+dependencies = ["keras>=3.5", "torch>=2.2", "numpy>=1.26", "matplotlib>=3.8", "pillow>=10"]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.57"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+medgen = "medgen.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/medgen/__init__.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
