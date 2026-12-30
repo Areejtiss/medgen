@@ -1,0 +1,131 @@
+{
+  "xray": {
+    "test_images": {
+      "normal": 234,
+      "pneumonia": 390
+    },
+    "methods": {
+      "low_contrast": {
+        "auroc": 0.826,
+        "auroc_95ci": [
+          0.79,
+          0.86
+        ],
+        "sensitivity": 0.433,
+        "specificity": 0.949
+      },
+      "pca": {
+        "auroc": 0.748,
+        "auroc_95ci": [
+          0.709,
+          0.787
+        ],
+        "sensitivity": 0.508,
+        "specificity": 0.799
+      },
+      "ae_error": {
+        "auroc": 0.559,
+        "auroc_95ci": [
+          0.507,
+          0.604
+        ],
+        "sensitivity": 0.233,
+        "specificity": 0.808
+      },
+      "vae_elbo": {
+        "auroc": 0.543,
+        "auroc_95ci": [
+          0.491,
+          0.589
+        ],
+        "sensitivity": 0.126,
+        "specificity": 0.876
+      },
+      "ae": {
+        "auroc": 0.817,
+        "auroc_95ci": [
+          0.782,
+          0.85
+        ],
+        "sensitivity": 0.656,
+        "specificity": 0.799
+      },
+      "vae": {
+        "auroc": 0.821,
+        "auroc_95ci": [
+          0.788,
+          0.854
+        ],
+        "sensitivity": 0.672,
+        "specificity": 0.786
+      }
+    }
+  },
+  "blood": {
+    "test_images": 3421,
+    "samples": {
+      "real_train_images": {
+        "frechet": 0.2,
+        "precision": 0.791,
+        "recall": 0.805,
+        "sharpness_vs_real": 0.99
+      },
+      "gan": {
+        "frechet": 3.29,
+        "precision": 0.561,
+        "recall": 0.513,
+        "sharpness_vs_real": 0.81
+      },
+      "vae_prior": {
+        "frechet": 9.79,
+        "precision": 0.632,
+        "recall": 0.2,
+        "sharpness_vs_real": 0.227
+      },
+      "ae_fitted_gaussian": {
+        "frechet": 0.9,
+        "precision": 0.486,
+        "recall": 0.633,
+        "sharpness_vs_real": 0.295
+      }
+    },
+    "label_agreement_knn": {
+      "real_test_images": {
+        "overall": 0.749,
+        "per_class": {
+          "basophil": 0.635,
+          "eosinophil": 0.864,
+          "erythroblast": 0.778,
+          "immature granulocyte": 0.577,
+          "lymphocyte": 0.749,
+          "monocyte": 0.599,
+          "neutrophil": 0.707,
+          "platelet": 0.996
+        }
+      },
+      "gan": {
+        "overall": 0.566,
+        "per_class": {
+          "basophil": 0.549,
+          "eosinophil": 0.564,
+          "erythroblast": 0.646,
+          "immature granulocyte": 0.359,
+          "lymphocyte": 0.761,
+          "monocyte": 0.419,
+          "neutrophil": 0.401,
+          "platelet": 1.0
+        }
+      }
+    },
+    "gan_class_variety": {
+      "basophil": 1.001,
+      "eosinophil": 0.97,
+      "erythroblast": 0.894,
+      "immature granulocyte": 0.887,
+      "lymphocyte": 0.883,
+      "monocyte": 1.069,
+      "neutrophil": 1.14,
+      "platelet": 0.982
+    }
+  }
+}
