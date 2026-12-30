@@ -28,7 +28,10 @@ def _weights_owner(config: dict, model):
 def save_model(name: str, model, config: dict, history: dict, root: Path | str) -> None:
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
-    _weights_owner(config, model).save_weights(root / f"{name}.weights.h5")
+    # A trained model also saves its optimizer, which triples the file. A fresh copy has none.
+    fresh = build_model(config)
+    _weights_owner(config, fresh).set_weights(_weights_owner(config, model).get_weights())
+    _weights_owner(config, fresh).save_weights(root / f"{name}.weights.h5")
     text = json.dumps({"config": config, "history": history}, indent=1)
     (root / f"{name}.json").write_text(text + "\n", encoding="utf-8")
 

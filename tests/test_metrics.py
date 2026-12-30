@@ -5,6 +5,7 @@ from medgen.metrics import (
     PCA,
     auroc,
     bootstrap_auroc,
+    class_variety,
     frechet_distance,
     knn_predict,
     precision_recall,
@@ -76,3 +77,13 @@ def test_pca_gives_the_same_components_for_few_and_many_images():
     few = PCA(images, 5)  # 40 images, 48 pixels: SVD
     many = PCA(np.concatenate([images, images]), 5)  # 80 images: eigendecomposition
     np.testing.assert_allclose(few.reconstruct(images), many.reconstruct(images), atol=1e-8)
+
+
+def test_class_variety_exposes_a_collapsed_class():
+    rng = np.random.default_rng(0)
+    labels = np.repeat([0, 1], 200)
+    real, fake = rng.normal(size=(2, 400, 4))
+    fake[labels == 1] = 0.5  # the second class is always the same point
+    variety = class_variety(real, labels, fake, labels)
+    assert variety[0] == pytest.approx(1, abs=0.2)
+    assert variety[1] == pytest.approx(0, abs=1e-9)

@@ -177,11 +177,17 @@ class ConditionalDCGAN(keras.Model):
         # All parts are built above; without this, `fit` would try to build by calling the model.
         self.built = True
 
-    def compile(self, learning_rate: float = 2e-4, label_smoothing: float = 0.1):
+    def compile(
+        self,
+        learning_rate: float = 2e-4,
+        label_smoothing: float = 0.1,
+        mode_seeking: float = 1.0,
+    ):
         super().compile()
         self.d_optimizer = keras.optimizers.Adam(learning_rate, beta_1=0.5)
         self.g_optimizer = keras.optimizers.Adam(learning_rate, beta_1=0.5)
         self.label_smoothing = label_smoothing
+        self.mode_seeking = mode_seeking
 
     @staticmethod
     def _random_flips(images):
@@ -235,7 +241,13 @@ class ConditionalDCGAN(keras.Model):
 
         # Generator: non-saturating loss, i.e. make the discriminator answer "real".
         g_loss = self._bce(self.discriminator([fakes, labels], training=True), 1.0)
-        self._apply(g_loss, self.generator, self.g_optimizer)
+        # Mode-seeking term (Mao et al., 2019): two noise vectors with the same label must give
+        # different images. Without it, some classes collapse to a single picture.
+        other_noise = keras.random.normal((batch, self.noise_dim))
+        others = self.generator([other_noise, labels], training=True)
+        spread = ops.mean(ops.abs(fakes - others)) / ops.mean(ops.abs(noise - other_noise))
+        total = g_loss + self.mode_seeking / (spread + 1e-5)
+        self._apply(total, self.generator, self.g_optimizer)
         self._update_ema()
 
         self.d_loss.update_state(d_loss.detach())

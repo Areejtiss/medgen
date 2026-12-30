@@ -10,7 +10,7 @@ import keras
 import numpy as np
 
 from .data import XRAY_NORMAL, Dataset
-from .metrics import PCA, frechet_distance
+from .metrics import PCA, class_variety, frechet_distance
 from .models import reconstruction_loss
 from .store import build_model, save_model
 
@@ -47,9 +47,10 @@ class KLWarmup(keras.callbacks.Callback):
 
 
 class GANMonitor(keras.callbacks.Callback):
-    """After each epoch, log the Frechet distance to validation data and keep fixed samples.
+    """After each epoch, score samples against validation data and keep fixed samples.
 
-    GAN losses do not say whether samples improve; this number does.
+    GAN losses do not say whether samples improve. The Frechet distance does, but it hides a
+    collapse limited to a few classes, so the variety of the worst class is logged as well.
     """
 
     def __init__(self, data: Dataset, seed: int):
@@ -69,6 +70,7 @@ class GANMonitor(keras.callbacks.Callback):
     def on_epoch_end(self, epoch, logs=None):
         fake = self.pca.transform(self.model.generate(self.labels, self.eval_noise))
         logs["val_frechet"] = frechet_distance(self.real, fake)
+        logs["val_min_variety"] = class_variety(self.real, self.labels, fake, self.labels).min()
         grid = self.model.generate(self.fixed_labels, self.fixed_noise)
         self.snapshots.append((grid * 255).round().astype("uint8"))
 

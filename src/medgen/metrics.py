@@ -82,6 +82,21 @@ def knn_predict(train: np.ndarray, labels: np.ndarray, points: np.ndarray, k: in
     return np.array([np.bincount(row, minlength=classes).argmax() for row in np.concatenate(votes)])
 
 
+def class_variety(
+    real: np.ndarray, real_labels: np.ndarray, fake: np.ndarray, fake_labels: np.ndarray
+) -> np.ndarray:
+    """Per class: total feature variance of the fakes over that of the real images.
+
+    Near 0 means the generator repeats one image for that class (mode collapse); 1 is ideal.
+    """
+    return np.array(
+        [
+            fake[fake_labels == c].var(axis=0).sum() / real[real_labels == c].var(axis=0).sum()
+            for c in np.unique(real_labels)
+        ]
+    )
+
+
 def sharpness(images: np.ndarray) -> float:
     """Mean variance of the Laplacian; blurry images score low."""
     gray = images.mean(axis=-1)

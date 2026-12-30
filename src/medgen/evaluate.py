@@ -13,6 +13,7 @@ from .metrics import (
     PCA,
     auroc,
     bootstrap_auroc,
+    class_variety,
     frechet_distance,
     knn_predict,
     precision_recall,
@@ -120,6 +121,8 @@ def evaluate_blood(data: Dataset, models: Path | str = "models", seed: int = 0) 
         }
         return {"overall": round(float(hits.mean()), 3), "per_class": by_class}
 
+    gan_features = pca.transform(gan_images)
+    variety = class_variety(real, test.labels, gan_features, test.labels)
     return {
         "test_images": n,
         "samples": {
@@ -132,7 +135,10 @@ def evaluate_blood(data: Dataset, models: Path | str = "models", seed: int = 0) 
         # ceiling, because nearest neighbours are far from perfect on them too.
         "label_agreement_knn": {
             "real_test_images": agreement(real),
-            "gan": agreement(pca.transform(gan_images)),
+            "gan": agreement(gan_features),
+        },
+        "gan_class_variety": {
+            c: round(float(v), 3) for c, v in zip(data.classes, variety, strict=True)
         },
     }
 

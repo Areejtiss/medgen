@@ -10,6 +10,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import NullFormatter, ScalarFormatter
 from PIL import Image, ImageDraw
 
 from .data import XRAY_NORMAL, Dataset
@@ -153,16 +154,18 @@ def _curve(ax, title, *series):
 
 
 def training_curves(models: Path, path):
-    fig, axes = plt.subplots(1, 4, figsize=(14, 3), constrained_layout=True)
+    fig, axes = plt.subplots(1, 5, figsize=(17, 3), constrained_layout=True)
     for ax, dataset, title in ((axes[0], "xray", "X-ray"), (axes[1], "blood", "Blood")):
         ae, vae = (load_record(f"{dataset}-{kind}", models)["history"] for kind in ("ae", "vae"))
         _curve(
             ax,
-            f"{title}: validation reconstruction (nats)",
+            f"{title}: validation error (nats)",
             (ae["val_reconstruction"], BLUE, "autoencoder"),
             (vae["val_reconstruction"], ORANGE, "VAE"),
         )
         ax.set_yscale("log")
+        ax.yaxis.set_major_formatter(ScalarFormatter())
+        ax.yaxis.set_minor_formatter(NullFormatter())
     gan = load_record("blood-gan", models)["history"]
     _curve(
         axes[2],
@@ -172,6 +175,8 @@ def training_curves(models: Path, path):
     )
     _curve(axes[3], "GAN Fréchet distance (validation)", (gan["val_frechet"], BLUE, "GAN"))
     axes[3].set_ylim(bottom=0)
+    _curve(axes[4], "GAN variety, worst class (real = 1)", (gan["val_min_variety"], BLUE, "GAN"))
+    axes[4].set_ylim(bottom=0)
     _save(fig, path)
 
 
