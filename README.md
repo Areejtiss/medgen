@@ -79,9 +79,11 @@ medgen train all                      # or one of: xray-ae xray-vae blood-ae blo
 medgen evaluate                       # writes results/metrics.json
 medgen figures                        # writes results/figures/
 medgen sample neutrophil -n 16        # draws 16 neutrophils
-streamlit run app/streamlit_app.py    # demo
+python -m streamlit run app/streamlit_app.py    # demo
 pytest
 ```
+
+The demo draws cells, morphs one into another, scores X-rays with an adjustable alarm, plays "real or fake", and explains every step of the project.
 
 No GPU is needed. On a laptop CPU (Intel i7-8650U), the autoencoders train in minutes and the GAN in about an hour.
 
