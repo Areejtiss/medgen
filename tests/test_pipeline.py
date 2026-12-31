@@ -1,5 +1,8 @@
 """Runs train -> save -> load -> evaluate -> draw on toy data."""
 
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -9,6 +12,8 @@ from medgen.evaluate import evaluate_blood, evaluate_xray
 from medgen.figures import make_all
 from medgen.store import load_model, load_record
 from medgen.train import RUNS, train
+
+APP = Path(__file__).resolve().parents[1] / "app"
 
 
 @pytest.fixture(scope="module")
@@ -69,24 +74,58 @@ def test_missing_model_says_how_to_train(tmp_path):
         load_model("blood-vae", tmp_path)
 
 
-def test_app(trained, xray, tmp_path, monkeypatch):
+PAGES = ["overview", "generate", "morph", "xray", "results", "explained"]
+
+
+@pytest.fixture
+def app(trained, xray, blood, tmp_path, monkeypatch):
     testing = pytest.importorskip("streamlit.testing.v1")
     monkeypatch.setenv("MEDGEN_MODELS", str(trained))
     monkeypatch.setenv("MEDGEN_DATA", str(tmp_path))
+    monkeypatch.syspath_prepend(str(APP))
+    monkeypatch.delitem(sys.modules, "demo_lib", raising=False)  # it reads the paths on import
 
-    def arrays(part: str, split: Split) -> dict:
-        images = (split.images[..., 0] * 255).astype("uint8")
-        return {f"{part}_images": images, f"{part}_labels": split.labels[:, None]}
+    for name, data in (("xray", xray), ("blood", blood)):
+        arrays = {}
+        for part in ("train", "val", "test"):
+            split: Split = getattr(data, part)
+            arrays[f"{part}_images"] = (split.images.squeeze() * 255).astype("uint8")
+            arrays[f"{part}_labels"] = split.labels[:, None]
+        np.savez(tmp_path / SOURCES[name].file, **arrays)
+    return testing.AppTest.from_file(str(APP / "streamlit_app.py"), default_timeout=60).run()
 
-    np.savez(
-        tmp_path / SOURCES["xray"].file,
-        **arrays("train", xray.train),
-        **arrays("val", xray.val),
-        **arrays("test", xray.test),
-    )
-    app = testing.AppTest.from_file("../app/streamlit_app.py", default_timeout=60).run()
+
+@pytest.mark.parametrize("page", PAGES)
+def test_app_page_runs(app, page):
+    app.switch_page(f"app_pages/{page}.py").run()
     assert not app.exception
-    for view in ("Morph cells", "Check an X-ray"):
-        app.get_by_key("view").set_value(view).run()
-        assert not app.exception
-    assert "Anomaly score" in app.markdown[0].value
+    assert app.title
+
+
+def test_app_quiz_counts_answers(app):
+    app.switch_page("app_pages/generate.py").run()
+    app.get_by_key("pick_A").click().run()
+    assert not app.exception
+    assert app.session_state["quiz_tally"][1] == 1
+    app.get_by_key("quiz_next").click().run()
+    assert app.session_state["quiz_pick"] is None
+
+
+def test_app_threshold_follows_the_slider(app):
+    app.switch_page("app_pages/xray.py").run()
+
+    def caught():
+        return next(m.value for m in app.metric if m.label == "Pneumonia caught")
+
+    strict = float(caught().rstrip("%"))
+    app.get_by_key("false_alarms").set_value(50).run()
+    assert not app.exception
+    assert float(caught().rstrip("%")) >= strict
+
+
+def test_app_example_opens_an_xray_with_its_diagnosis(app):
+    app.switch_page("app_pages/xray.py").run()
+    app.get_by_key("example").set_value("Pneumonia, missed").run()
+    assert not app.exception
+    assert app.session_state["index"] == 12
+    assert any("Real diagnosis" in m.value for m in app.markdown)
